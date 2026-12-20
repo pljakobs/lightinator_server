@@ -56,6 +56,7 @@ DEFAULT_OTA_PRODUCT = "controller"
 DEFAULT_CONTROLLER_TARGET_POLICY = {
     "5.0": ["esp8266", "esp32", "esp32c3"],
     "5.1": ["esp32", "esp32c3"],
+    "5.2": ["esp32", "esp32c3"],
 }
 OTA_CHANNEL_RE = re.compile(r"^(\d+\.\d+)/(develop|testing|prod)$")
 OTA_PRODUCT_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
@@ -215,6 +216,14 @@ def init_db() -> None:
                 publisher_repository = CASE
                     WHEN ota_products.publisher_repository = '' THEN excluded.publisher_repository
                     ELSE ota_products.publisher_repository
+                END,
+                target_policy_json = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM json_each(excluded.target_policy_json) AS new_line
+                        WHERE json_extract(ota_products.target_policy_json, '$.' || new_line.key) IS NULL
+                    )
+                    THEN excluded.target_policy_json
+                    ELSE ota_products.target_policy_json
                 END
             """,
             (

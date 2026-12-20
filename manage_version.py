@@ -776,7 +776,7 @@ def database_main(arguments=None):
         policy = json.loads(product["target_policy_json"]) if product else {}
         if soc not in policy.get(identity["release_line"], []):
             raise ValueError("SoC is not supported on the selected release line")
-        expected = {"5.0": "0.10.1", "5.1": "0.11.0"}.get(identity["release_line"])
+        expected = {"5.0": "0.10.1", "5.1": "0.11.0", "5.2": "0.11.0"}.get(identity["release_line"])
         if args.rgbwwled_version and expected and args.rgbwwled_version != expected:
             raise ValueError("RGBWWLed version does not match release line")
         if args.upgrade_from_lines and any(not re.fullmatch(r"\d+\.\d+", line) for line in args.upgrade_from_lines):

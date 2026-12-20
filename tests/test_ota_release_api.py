@@ -384,6 +384,30 @@ class OTAReleaseAPITest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "immutable"):
             self.publish_cli(*command)
 
+    def test_script_publishes_release_line_5_2(self):
+        root = Path(self.temp_dir.name)
+        asset = root / "download/firmware/5.2/experimental/V5.2.0/esp32/release/app.bin"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(b"5.2 firmware")
+        self.publish_cli("add", "esp32", "release", "5.2/experimental", "V5.2.0",
+                         "http://legacy.test/download/firmware/5.2/experimental/V5.2.0/esp32/release/app.bin")
+        candidate = api.firmware_latest_v2("esp32", "5.2", "develop", "release")
+        self.assertEqual(candidate["source_ref"], "5.2/develop")
+        self.assertEqual(candidate["version"], "V5.2.0")
+
+    def test_init_db_merges_new_release_lines_into_existing_policy(self):
+        with api.get_db_connection() as connection:
+            connection.execute(
+                "UPDATE ota_products SET target_policy_json = ? WHERE product_id = 'controller'",
+                (json.dumps({"5.0": ["esp8266", "esp32", "esp32c3"], "5.1": ["esp32", "esp32c3"]}, sort_keys=True),),
+            )
+        api.init_db()
+        with api.get_db_connection() as connection:
+            row = connection.execute(
+                "SELECT target_policy_json FROM ota_products WHERE product_id = 'controller'"
+            ).fetchone()
+        self.assertIn("5.2", json.loads(row["target_policy_json"]))
+
     def test_script_rejects_missing_assets_and_wrong_soc_without_publishing(self):
         with self.assertRaises(ValueError):
             self.publish_cli("add", "esp32", "release", "5.1/develop", "V5.1.0", "http://legacy.test/missing.bin")
