@@ -1297,9 +1297,12 @@ def webapp_versions_v2(firmware_version: str, stage: str, asset_budget: Optional
         if maximum and parse_version_components(firmware_version) >= parse_version_components(maximum):
             continue
         if not maximum:
-            legacy_line = re.match(r"^[Vv]?(\d+\.\d+)(?:\.|-|$)", minimum or record["version"])
-            if legacy_line is None or legacy_line[1] != firmware_line[1]:
-                continue
+            if minimum:
+                legacy_line = re.match(r"^[Vv]?(\d+\.\d+)(?:\.|-|$)", minimum)
+                if legacy_line is None or legacy_line[1] != firmware_line[1]:
+                    continue
+            # Records without a minimum firmware bound are the single webapp
+            # line (PR #371): they serve every firmware line, not just 5.0.
         if record["api_min"] or record["api_max"]:
             continue
         try:
@@ -1318,7 +1321,9 @@ def webapp_versions_v2(firmware_version: str, stage: str, asset_budget: Optional
             continue
         result.append({**manifest, "id": str(record["id"]), "stage": requested_stage,
                        "min_firmware": minimum, "max_firmware": maximum})
-    return sorted(result, key=lambda record: version_sort_key(record["version"]), reverse=True)
+    # Prefer the actively maintained single webapp line over frozen legacy
+    # per-line feeds, which would otherwise sort higher (V5.1-* > V5.0-*).
+    return sorted(result, key=lambda record: (not record["min_firmware"], version_sort_key(record["version"])), reverse=True)
 
 
 @app.get("/api/v2/webapp/options", tags=["Version-aware Webapp Discovery"])

@@ -489,6 +489,24 @@ class OTAReleaseAPITest(unittest.TestCase):
         self.assertEqual(api.get_latest_webapp("devel", "V5.0-340-devel")["version"], "V5.0-341-devel")
         self.assertEqual(api.release_identity("V5.0-340-devel", "devel")["stage"], "develop")
 
+    def test_single_line_webapp_serves_newer_firmware_lines(self):
+        root = Path(self.temp_dir.name) / "single-line-assets"
+        root.mkdir()
+        (root / "index.html").write_bytes(b"single")
+        with api.get_db_connection() as connection:
+            connection.execute("INSERT INTO webapp_builds (branch, version, min_firmware, file_path, basepath) VALUES ('develop', 'V5.0-480-develop', '', ?, 'http://example.test/develop/')", (str(root),))
+            connection.execute("INSERT INTO webapp_builds (branch, version, min_firmware, file_path, basepath) VALUES ('5.1/develop', 'V5.1-469-develop', 'V5.1', ?, 'http://example.test/5.1/')", (str(root),))
+        # 5.1 and 5.2 controllers get the actively maintained single line,
+        # not the frozen per-line feed (which sorts higher by version).
+        self.assertEqual(api.get_latest_webapp("develop", "V5.1.0-53-develop")["version"], "V5.0-480-develop")
+        self.assertEqual(api.get_latest_webapp("develop", "V5.2.0-1-develop")["version"], "V5.0-480-develop")
+        self.assertEqual(api.webapp_latest_v2("V5.1.0-53-develop", "develop")["version"], "V5.0-480-develop")
+        self.assertEqual(api.webapp_latest_v2("V5.2.0-1-develop", "develop")["version"], "V5.0-480-develop")
+        # The legacy per-line feed is still served when explicitly requested.
+        self.assertEqual(api.get_latest_webapp("5.1/develop", "V5.1.0-53-develop")["version"], "V5.1-469-develop")
+        # A 5.0 controller still gets the single line, never the 5.1 feed.
+        self.assertEqual(api.get_latest_webapp("develop", "V5.0.0")["version"], "V5.0-480-develop")
+
     def test_imported_unavailable_webapp_metadata_survives_projection_not_new_selection(self):
         source = Path(self.temp_dir.name) / "catalogue.json"
         entry = {"branch": "devel", "version": "V5.0-341-devel", "min_firmware": "5.0.0",
