@@ -1346,8 +1346,16 @@ def get_latest_webapp(branch: str, firmware_version: str):
     if not stage and re.fullmatch(r"\d+\.\d+", branch):
         stage = canonical_stage(re.sub(r"^[Vv]?\d+\.\d+(?:\.\d+)?-\d+-", "", firmware_version))
     candidates = webapp_versions_v2(firmware_version, stage)
-    candidate = next((entry for entry in candidates if entry["branch"] == branch or entry["max_firmware"]
-                      or entry["branch"] == f"{parse_version_components(firmware_version)[0]}.{parse_version_components(firmware_version)[1]}/{stage}"), None)
+    candidate = None
+    if re.fullmatch(r"\d+\.\d+/.+", branch.lower()):
+        # Per-line webapp feeds were retired in favour of the single webapp
+        # line. Controllers derive a qualified branch such as "5.1/develop"
+        # from their firmware git version, so resolve it to the actively
+        # maintained single line instead of a frozen per-line feed.
+        candidate = next((entry for entry in candidates if "/" not in entry["branch"]), None)
+    if candidate is None:
+        candidate = next((entry for entry in candidates if entry["branch"] == branch or entry["max_firmware"]
+                          or entry["branch"] == f"{parse_version_components(firmware_version)[0]}.{parse_version_components(firmware_version)[1]}/{stage}"), None)
     if candidate is None:
         raise HTTPException(status_code=404, detail="No compatible webapp in the requested legacy feed")
     return {key: candidate[key] for key in ("version", "branch", "basepath", "files", "total_size")}

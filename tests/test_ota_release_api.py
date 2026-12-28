@@ -502,10 +502,23 @@ class OTAReleaseAPITest(unittest.TestCase):
         self.assertEqual(api.get_latest_webapp("develop", "V5.2.0-1-develop")["version"], "V5.0-480-develop")
         self.assertEqual(api.webapp_latest_v2("V5.1.0-53-develop", "develop")["version"], "V5.0-480-develop")
         self.assertEqual(api.webapp_latest_v2("V5.2.0-1-develop", "develop")["version"], "V5.0-480-develop")
-        # The legacy per-line feed is still served when explicitly requested.
-        self.assertEqual(api.get_latest_webapp("5.1/develop", "V5.1.0-53-develop")["version"], "V5.1-469-develop")
+        # A qualified per-line branch (as controllers derive it from their
+        # firmware git version) resolves to the single line, not the frozen
+        # per-line feed — including the real controller query shape.
+        self.assertEqual(api.get_latest_webapp("5.1/develop", "V5.1.0-53-develop")["version"], "V5.0-480-develop")
+        self.assertEqual(api.get_latest_webapp("5.1/develop", "V5.1-1320-5.1/develop-ThinkpadL14-1")["version"], "V5.0-480-develop")
         # A 5.0 controller still gets the single line, never the 5.1 feed.
         self.assertEqual(api.get_latest_webapp("develop", "V5.0.0")["version"], "V5.0-480-develop")
+
+    def test_qualified_feed_falls_back_to_legacy_when_no_single_line_exists(self):
+        root = Path(self.temp_dir.name) / "legacy-only-assets"
+        root.mkdir()
+        (root / "index.html").write_bytes(b"legacy")
+        with api.get_db_connection() as connection:
+            connection.execute("INSERT INTO webapp_builds (branch, version, min_firmware, file_path, basepath) VALUES ('5.2/develop', 'V5.2-10-develop', 'V5.2', ?, 'http://example.test/5.2/')", (str(root),))
+        # No single-line record exists for this stage, so the qualified feed
+        # still resolves to its own legacy record.
+        self.assertEqual(api.get_latest_webapp("5.2/develop", "V5.2.0-1-develop")["version"], "V5.2-10-develop")
 
     def test_imported_unavailable_webapp_metadata_survives_projection_not_new_selection(self):
         source = Path(self.temp_dir.name) / "catalogue.json"
